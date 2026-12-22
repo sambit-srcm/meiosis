@@ -190,6 +190,11 @@ func (o *serveOptions) banner(out io.Writer, issuer string, strict bool) {
 	base := "http://" + o.addr
 	_, _ = fmt.Fprintf(out, "meiosis serving %q on %s\n", o.repoName, base)
 	_, _ = fmt.Fprintf(out, "  git  : %s/%s.git\n  mcp  : %s/mcp (acts as %s)\n", base, o.repoName, base, o.agent)
+	if issuer == "" {
+		_, _ = fmt.Fprintf(out, "  review: %s/review/ (loopback clients only)\n", base)
+	} else {
+		_, _ = fmt.Fprintf(out, "  review: %s/review/ (sign in with a token from `mei token review`)\n", base)
+	}
 	switch {
 	case issuer == "":
 		_, _ = fmt.Fprintln(out, "  auth : NONE (--allow-unauthenticated): anyone who can reach this address can push")

@@ -55,8 +55,82 @@ header, for an agent or CI job that talks to the server directly:
 		},
 	}
 	bearer.Flags().StringVar(&path, "token", "", "token file (default: <repo>/.agents/meiosis-capability.json)")
-	token.AddCommand(bearer)
+	token.AddCommand(bearer, newTokenReviewCommand(settings))
 	return token
+}
+
+// reviewOperations are the read-only tools behind the review dashboard.
+var reviewOperations = []string{"review_queue", "attempt_review", "workspace_diff", "change_standing"}
+
+// newTokenReviewCommand mints a read-only token for the review dashboard. The
+// API serves one principal, so the token is for that principal, limited to the
+// review reads and signed by the repository's human key.
+func newTokenReviewCommand(settings *Settings) *cobra.Command {
+	var keyPath, principal, tokenPath string
+	var ttl time.Duration
+	cmd := &cobra.Command{
+		Use:   "review",
+		Short: "Mint a short-lived, read-only token for the review dashboard",
+		Long: `Prints a bearer credential that can read the review queue, attempt reviews,
+diffs and change standing, and nothing else. Open /review/ on the server and
+give it as the password (any user name), or send it as a bearer token to
+/api/v1/review-queue and /api/v1/attempts/{id}.
+
+The token is issued for the principal the server's API acts as (by default the
+one in .agents/meiosis-capability.json) and signed with the repository's human
+key, so only someone holding that key can mint one.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			root, err := repoRoot(settings)
+			if err != nil {
+				return err
+			}
+			if keyPath == "" {
+				keyPath = filepath.Join(root, ".meiosis", "human.private.key")
+			}
+			data, err := os.ReadFile(keyPath)
+			if err != nil {
+				return fmt.Errorf("read human key: %w", err)
+			}
+			keys, err := crypto.LoadEncodedKeyPair(string(data), "")
+			if err != nil {
+				return fmt.Errorf("load human key: %w", err)
+			}
+			if principal == "" {
+				if tokenPath == "" {
+					tokenPath = filepath.Join(root, ".agents", "meiosis-capability.json")
+				}
+				agentToken, loadErr := loadToken(tokenPath)
+				if loadErr != nil {
+					return fmt.Errorf("find the server's principal (or pass --principal): %w", loadErr)
+				}
+				principal = agentToken.Principal
+			}
+			name, err := defaultHumanName()
+			if err != nil {
+				return err
+			}
+			t, err := identity.Issue(identity.IssueParams{
+				Principal: principal, IssuedBy: "human:" + name, Intent: specv1.CapabilityTokenAnyIntent,
+				Scope:      specv1.Scope{Allow: []string{"**"}, Mode: specv1.ScopeModeEnforce},
+				Operations: reviewOperations, TTL: ttl,
+			}, keys.PrivateKey)
+			if err != nil {
+				return err
+			}
+			b, err := identity.Bearer(t)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), b)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&keyPath, "key", "", "human signing key (default: <repo>/.meiosis/human.private.key)")
+	cmd.Flags().StringVar(&principal, "principal", "", "principal the server's API acts as (default: the agent token's)")
+	cmd.Flags().StringVar(&tokenPath, "token", "", "agent token to read the principal from (default: <repo>/.agents/meiosis-capability.json)")
+	cmd.Flags().DurationVar(&ttl, "ttl", 8*time.Hour, "lifetime")
+	return cmd
 }
 
 // newCredentialCommand implements a git credential helper that mints a fresh
