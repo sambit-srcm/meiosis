@@ -1,0 +1,28 @@
+{{define "content"}}
+<h1>Review queue</h1>
+<p class="lede">Open attempts that have committed a world, newest first. {{.Total}} waiting.</p>
+{{if .Attempts}}
+<div class="scroll">
+<table>
+  <thead>
+    <tr><th>Intent</th><th>Attempt</th><th>Author</th><th>Files</th><th>Evidence</th><th>Scope</th><th>Opened</th></tr>
+  </thead>
+  <tbody>
+  {{range .Attempts}}
+    <tr>
+      <td data-label="Intent"><a href="{{attemptURL .Attempt}}">{{.IntentTitle}}</a></td>
+      <td data-label="Attempt"><code>{{short .Attempt}}</code></td>
+      <td data-label="Author">{{.Author}}</td>
+      <td data-label="Files"><span class="add">+{{.Files.Added}}</span> <span class="mod">~{{.Files.Modified}}</span> <span class="del">−{{.Files.Deleted}}</span></td>
+      <td data-label="Evidence">{{.Evidence.IndependentPassing}} independent passing of {{.Evidence.Total}}{{if .Evidence.Failing}}, <span class="del">{{.Evidence.Failing}} failing</span>{{end}}</td>
+      <td data-label="Scope">{{if .ScopeViolations}}<span class="warn">{{.ScopeViolations}} violation(s)</span>{{else}}clean{{end}}</td>
+      <td data-label="Opened">{{when .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">Nothing is waiting for review.</p>
+{{end}}
+{{end}}

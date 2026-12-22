@@ -41,6 +41,10 @@ var forbidden = map[string][]string{
 	"internal/pushhook": {"internal/mcp", "internal/server", "internal/cli"},
 	"internal/server":   {"internal/cli"},
 
+	// The review dashboard is an HTTP view of the JSON API: it reaches the
+	// graph only through /api/v1/, so it imports nothing of the domain.
+	"internal/review": {"internal/...", "pkg/..."},
+
 	// The stdio daemon is a transport of its own: beside the server, below main.
 	"internal/daemon":     {"internal/cli", "internal/server", "internal/pushhook"},
 	"internal/repoconfig": {"internal/...", "pkg/..."},

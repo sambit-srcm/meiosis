@@ -1,0 +1,110 @@
+{{define "content"}}
+{{$r := .Review}}
+<p class="crumbs"><a href="/review/">Queue</a> / <code>{{short $r.Attempt.ID}}</code></p>
+<h1>{{$r.Intent.Title}}</h1>
+<p class="lede">Attempt <code>{{$r.Attempt.ID}}</code> by {{$r.Attempt.Author}}, {{$r.Attempt.Status}}, opened {{when $r.Attempt.CreatedAt}}.</p>
+
+<section class="standing">
+  <h2>Live standing</h2>
+  {{with .Standing}}
+    <p><span class="badge {{state .State}}">{{upper .State}}</span> on {{.Repo}} <code>{{.Ref}}</code>, tip world <code>{{short .Head}}</code></p>
+    {{with .Landed}}<p>Delivered by commit <code>{{short .Commit}}</code>, pushed by {{.PushedBy}} at {{when .At}}.</p>{{else}}<p>Not delivered to this ref.</p>{{end}}
+    {{if .Unmet}}<p>Unmet: {{join .Unmet ", "}}. No independent passing record is fresh or carried at the tip.</p>{{end}}
+    {{with .Invalidation}}
+      <p class="culprit">Made stale by commit <code>{{short .Commit}}</code>, pushed by {{.PushedBy}} at {{when .At}}:
+      {{if .Path}}<code>{{.Path}}</code> {{.Change}}{{else}}the world changed and the evidence has no footprint{{end}}.</p>
+    {{end}}
+    {{if .Pins}}
+    <ul class="pins">
+      {{range .Pins}}<li><code>{{.Ref}}</code> {{.Status}}{{with .InvalidatedBy}}: changed by commit <code>{{short .Commit}}</code> ({{.PushedBy}}){{end}}</li>{{end}}
+    </ul>
+    {{end}}
+  {{else}}
+    <p>{{.StandingNote}}</p>
+  {{end}}
+</section>
+
+<details class="layer" open>
+  <summary><span class="n">1</span> Intent <span class="hint">{{$r.Intent.CurrentStatus}}, scope {{$r.Intent.Scope.Mode}}</span></summary>
+  <dl>
+    <dt>Goal</dt><dd class="prose">{{$r.Intent.Goal}}</dd>
+    <dt>Acceptance</dt><dd><ul>{{range $r.Intent.Acceptance}}<li>{{.Text}}</li>{{end}}</ul></dd>
+    {{if $r.Intent.NonGoals}}<dt>Non-goals</dt><dd><ul>{{range $r.Intent.NonGoals}}<li>{{.}}</li>{{end}}</ul></dd>{{end}}
+    <dt>Scope</dt><dd>allow {{range $r.Intent.Scope.Allow}}<code>{{.}}</code> {{end}}{{if $r.Intent.Scope.Deny}}· deny {{range $r.Intent.Scope.Deny}}<code>{{.}}</code> {{end}}{{end}}</dd>
+    {{if $r.Intent.ContextPins}}<dt>Pinned context</dt><dd><ul>{{range $r.Intent.ContextPins}}<li>{{.Kind}} <code>{{.Ref}}</code> <span class="hint">{{short .Digest}}</span></li>{{end}}</ul></dd>{{end}}
+    <dt>Declared by</dt><dd>{{$r.Intent.CreatedBy}}, {{when $r.Intent.CreatedAt}}</dd>
+  </dl>
+  {{if $r.Attempt.ScopeViolations}}
+  <p class="warn">Scope violations recorded (warn mode):</p>
+  <ul>{{range $r.Attempt.ScopeViolations}}<li><code>{{.Path}}</code> {{.Reason}}</li>{{end}}</ul>
+  {{end}}
+</details>
+
+<details class="layer" open>
+  <summary><span class="n">2</span> Evidence <span class="hint">{{$r.Evidence.Counts.IndependentPassing}} independent passing, {{$r.Evidence.Counts.Counted}} counted of {{$r.Evidence.Counts.Total}}</span></summary>
+  {{if $r.Evidence.Records}}
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Kind</th><th>Outcome</th><th>Producer</th><th>Independent</th><th>Counts</th><th>Record</th></tr></thead>
+    <tbody>
+    {{range $r.Evidence.Records}}
+      <tr>
+        <td data-label="Kind">{{.Kind}}</td>
+        <td data-label="Outcome"><span class="{{if eq .Outcome "pass"}}add{{else if eq .Outcome "fail"}}del{{else}}mod{{end}}">{{.Outcome}}</span></td>
+        <td data-label="Producer">{{.Producer}}</td>
+        <td data-label="Independent">{{if .Independent}}yes{{else}}no (the author){{end}}</td>
+        <td data-label="Counts">{{if .Counted}}counted{{else if .SupersededBy}}superseded{{else}}stale{{end}}</td>
+        <td data-label="Record"><code>{{short .ID}}</code></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<p class="empty">No evidence yet.</p>{{end}}
+</details>
+
+<details class="layer" open>
+  <summary><span class="n">3</span> Files changed <span class="hint">+{{$r.Changes.Counts.Added}} ~{{$r.Changes.Counts.Modified}} −{{$r.Changes.Counts.Deleted}} against the base world</span></summary>
+  {{if $r.Changes.Files}}
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Change</th><th>Path</th><th>Size</th></tr></thead>
+    <tbody>
+    {{range $r.Changes.Files}}
+      <tr>
+        <td data-label="Change"><span class="{{if eq .Status "added"}}add{{else if eq .Status "deleted"}}del{{else}}mod{{end}}">{{.Status}}</span></td>
+        <td data-label="Path"><a href="{{diffURL $r.Attempt.ID .Path}}"><code>{{.Path}}</code></a></td>
+        <td data-label="Size">{{size .BeforeSize}} → {{size .AfterSize}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<p class="empty">No files changed.</p>{{end}}
+  <p class="hint">File level only. A semantic summary of the change is planned for M3.</p>
+</details>
+
+<details class="layer">
+  <summary><span class="n">4</span> Textual diff</summary>
+  <p>Diffs are loaded on request: <a href="{{diffURL $r.Attempt.ID ""}}">the whole diff</a>, or follow a path above for one file.</p>
+</details>
+
+<details class="layer">
+  <summary><span class="n">5</span> Agent attestation {{with $r.Attestation}}<span class="hint">{{.Model}} {{.ModelVer}}</span>{{end}}</summary>
+  {{with $r.Attestation}}
+  <dl>
+    <dt>Agent</dt><dd>{{.Agent}}</dd>
+    <dt>Model</dt><dd>{{.Model}} {{.ModelVer}}</dd>
+    <dt>Tools</dt><dd>{{join .Tools ", "}}</dd>
+    <dt>Prompt digest</dt><dd><code class="wrap">{{.PromptHash}}</code></dd>
+    {{if .Seed}}<dt>Seed</dt><dd>{{.Seed}}</dd>{{end}}
+    <dt>Usage</dt><dd>{{.TokensIn}} tokens in, {{.TokensOut}} out, {{micros .CostMicros}}</dd>
+    {{if .RunBundle}}<dt>Run bundle</dt><dd><code class="wrap">{{.RunBundle}}</code></dd>{{end}}
+    <dt>Transcript</dt><dd>{{if .TranscriptRetained}}retained{{else}}Not retained: only the prompt's digest is stored.{{end}}</dd>
+  </dl>
+  {{else}}
+  <p class="empty">No attestation: the attempt has not committed.</p>
+  {{end}}
+  <p class="hint">World <code class="wrap">{{$r.Attempt.World}}</code> from base <code class="wrap">{{$r.Attempt.BaseWorld}}</code>.</p>
+</details>
+{{end}}

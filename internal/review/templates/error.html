@@ -1,0 +1,8 @@
+{{define "content"}}
+<h1>{{.Status}} {{.Reason}}</h1>
+{{if .Message}}<p>{{.Message}}</p>{{end}}
+{{if .SignIn}}
+<p>Sign in with a capability token, the way git does: any user name, and the token as the password. <code>mei token bearer</code> prints one.</p>
+{{end}}
+<p><a href="/review/">Back to the queue</a></p>
+{{end}}

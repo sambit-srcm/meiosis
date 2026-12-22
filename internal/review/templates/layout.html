@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{.Title}} · meiosis review</title>
+<link rel="stylesheet" href="/review/static/review.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/review/">meiosis review</a>
+  <nav><a href="/review/">Queue</a></nav>
+</header>
+<main>
+{{template "content" .Page}}
+</main>
+<footer>Read-only. Decisions and changes are made through the API and the CLI.</footer>
+</body>
+</html>

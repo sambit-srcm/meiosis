@@ -1,0 +1,19 @@
+{{define "content"}}
+<p class="crumbs"><a href="/review/">Queue</a> / <a href="{{attemptURL .Attempt}}"><code>{{short .Attempt}}</code></a> / diff</p>
+<h1>Diff{{if .Path}} of <code>{{.Path}}</code>{{end}}</h1>
+<p class="lede">Against {{.Diff.Against}}.{{if .Path}} <a href="{{diffURL .Attempt ""}}">Show every file.</a>{{end}}</p>
+{{if .Diff.Truncated}}<p class="warn">The diff was cut short at the response size limit. Narrow it to one path to see the rest.</p>{{end}}
+{{range .Diff.Changes}}
+<section class="file">
+  <h2><code>{{.Path}}</code> <span class="hint">{{.Status}}</span></h2>
+  {{if .Diff}}
+  <pre class="diff">{{range lines .Diff}}<span class="{{.Kind}}">{{.Text}}</span>
+{{end}}</pre>
+  {{else}}
+  <p class="empty">No textual diff (binary, or identical content).</p>
+  {{end}}
+</section>
+{{else}}
+<p class="empty">No changes{{if .Path}} match this path{{end}}.</p>
+{{end}}
+{{end}}
