@@ -17,6 +17,22 @@ GET  /api/v1/tools              the operations, each with its JSON input schema
 POST /api/v1/tools/{name}       run one; the body is its arguments (a JSON object)
 ```
 
+### Review resources (FR-5.1)
+
+Read-only GET shorthands for the review tools. Each runs exactly as `POST
+/api/v1/tools/{name}` with the same arguments would: same token, operation and
+intent checks, same errors. Any other method is `405`.
+
+| resource | tool | query |
+|---|---|---|
+| `GET /api/v1/review-queue` | `review_queue`: open attempts that have committed a world, newest first, with file and evidence counts | `limit` (default 100) |
+| `GET /api/v1/attempts/{id}` | `attempt_review`: intent, evidence summary, file changes, attestation (prompt digest only) | |
+| `GET /api/v1/attempts/{id}/diff` | `workspace_diff` with `unified`: the textual diff against the base world | `path` (a glob), `max_files` |
+| `GET /api/v1/attempts/{id}/standing` | `change_standing`: verified, stale or unverified, and the push that made it stale | `ref` (default `refs/heads/main`), `repo` |
+
+A token bound to an intent sees only that intent's attempts. `mei token review`
+mints a token limited to these four operations.
+
 Authentication is a capability token: `Authorization: Bearer <token>` (as printed
 by `mei token bearer`), or a `capability_token` member in the body.
 
@@ -47,9 +63,9 @@ Failure: `{"error": {"code": "…", "message": "…"}}` with a status:
 | 400 | `invalid_json`, `invalid_request` | the body or an argument is malformed |
 | 401 | `unauthenticated`, `invalid_token` | no token, or it is expired, revoked, altered or unreadable (sends `WWW-Authenticate: Bearer`) |
 | 403 | `forbidden` | the token is valid but does not permit this: scope, operation, intent, principal, authorship, spend ceiling, widening a delegation |
-| 404 | `not_found`, `unknown_tool` | no such operation, attempt, intent or evidence |
+| 404 | `not_found`, `unknown_tool` | no such operation, attempt, intent or evidence, or no push recorded to the ref |
 | 409 | `conflict` | the state forbids it: already superseded, immutable, closed intent, not undoable, idempotency key reused |
-| 422 | `invalid` | well-formed but rejected: a payload that fails its kind's schema, a dependency cycle |
+| 422 | `invalid` | well-formed but rejected: a payload that fails its kind's schema, a dependency cycle, a ref pushed to in several repositories with none named |
 | 500 | `internal` | a bug or a storage failure |
 
 Requests naming a different `Origin` are refused (403). Bodies are limited to 16 MiB.

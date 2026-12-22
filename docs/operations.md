@@ -101,6 +101,31 @@ be treated as met. Measured and recorded: forking a workspace takes about
 0.35 ms whether it holds 10 files or 1,000 (`go test ./internal/graph -bench
 ForkAttempt`).
 
+## Review dashboard (FR-5.1)
+
+`mei serve` serves a read-only dashboard at `/review/`: the review queue, and
+for each attempt, in order, its intent, evidence summary, files changed, the
+textual diff (loaded on request), and the agent's attestation with the prompt
+digest (the prompt itself is never stored). It also shows the attempt's live
+change standing. It is plain server-rendered HTML with one stylesheet: no
+script, no external resources, and it works on a phone.
+
+Every page is built from `/api/v1` with the visitor's own token, so it shows
+exactly what that token may read. Sign in the way git does, with any user name
+and a capability token as the password:
+
+```sh
+mei token review          # read-only: review_queue, attempt_review, workspace_diff, change_standing
+open http://127.0.0.1:8484/review/
+```
+
+The token must be for the principal the server's API acts as (`mei serve
+--agent`, by default the one in `.agents/meiosis-capability.json`); `mei token
+review` takes it from the same file and signs with the human key. Without an
+issuer key the API takes no token, so the dashboard is then served to loopback
+clients only. Off loopback, serve it behind TLS: the token travels with every
+request. Mutations (merging, reviewing, superseding) stay in the API and CLI.
+
 ## Change standing (FR-4.10, FR-3.6)
 
 Every change delivered to a ref has a live standing, recomputed on each read

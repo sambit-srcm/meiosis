@@ -117,6 +117,7 @@ git push meiosis main              # recorded with the world hash of the pushed 
 git push -o intent=int_… meiosis main   # push under a declared intent: its scope is enforced
 mei refs                           # every ref update, its world hash, who pushed it
 mei standing                       # are delivered changes still verified? which push made one stale
+mei token review                   # a read-only token for the review dashboard at /review/
 ```
 
 Plain `git clone` and `git fetch` work against the same URL, so the code and its
