@@ -25,6 +25,7 @@ import (
 	"github.com/mindfire-test/meiosis/internal/mcp"
 	"github.com/mindfire-test/meiosis/internal/metrics"
 	"github.com/mindfire-test/meiosis/internal/pushhook"
+	"github.com/mindfire-test/meiosis/internal/review"
 	"github.com/mindfire-test/meiosis/internal/secrets"
 	"github.com/mindfire-test/meiosis/pkg/crypto"
 	"github.com/mindfire-test/meiosis/pkg/gitserver"
@@ -80,6 +81,7 @@ type Server struct {
 	issuer  ed25519.PublicKey
 	revoked identity.RevocationChecker
 	mcp     *mcp.Server
+	review  *review.Handler
 	git     *gitserver.Handler
 	log     *slog.Logger
 
@@ -179,6 +181,14 @@ func New(cfg Config) (*Server, error) {
 		if s.issuer != nil {
 			s.mcp.Revocation = s.revoked
 		}
+		// The dashboard is built from the API and authenticates exactly as it
+		// does. Without an issuer the API takes no token, so the dashboard is
+		// then kept to this machine.
+		s.review, err = review.New(review.Config{API: http.HandlerFunc(s.mcp.ServeAPI), LoopbackOnly: s.issuer == nil, Logger: s.log})
+		if err != nil {
+			_ = backend.Close()
+			return nil, err
+		}
 	}
 
 	s.git = &gitserver.Handler{ProjectRoot: cfg.ReposDir, GitBinary: cfg.Git, ExtraEnv: s.hookEnv, Logf: func(format string, args ...any) {
@@ -207,7 +217,8 @@ func (s *Server) installHooks() error {
 	return nil
 }
 
-// Handler returns the HTTP handler: /healthz, /mcp, and the repositories.
+// Handler returns the HTTP handler: /healthz, /mcp, /api/v1/, the review
+// dashboard under /review/, and the repositories.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -216,6 +227,7 @@ func (s *Server) Handler() http.Handler {
 	if s.mcp != nil {
 		mux.Handle("/mcp", s.mcp)
 		mux.HandleFunc("/api/v1/", s.mcp.ServeAPI)
+		mux.Handle(review.Prefix, s.review)
 	}
 	mux.Handle("/metrics", s.metrics.Handler(s.cfg.MetricsRemote))
 	mux.HandleFunc("/", s.serveGit)
@@ -275,6 +287,8 @@ func routeOf(p string) string {
 		return "mcp"
 	case strings.HasPrefix(p, "/api/v1/"):
 		return "api"
+	case p == "/review" || strings.HasPrefix(p, review.Prefix):
+		return "review"
 	}
 	if _, ok := repoOf(p); ok {
 		return "git"
