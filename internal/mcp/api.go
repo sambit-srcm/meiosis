@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/mindfire-test/meiosis/internal/graph"
@@ -19,6 +20,8 @@ import (
 //
 //	GET  /api/v1/tools           the operations, with their input schemas
 //	POST /api/v1/tools/{name}    run one; the body is its arguments
+//	GET  /api/v1/review-queue, /api/v1/attempts/{id}[/diff|/standing]
+//	                             read-only review shorthands (see apiReview)
 //
 // A bearer token in the Authorization header stands in for the capability_token
 // argument, and an Idempotency-Key header for idempotency_key. Every operation
@@ -44,6 +47,76 @@ func (s *Server) ServeAPI(w http.ResponseWriter, r *http.Request) {
 	case rest == "tools" || strings.HasPrefix(rest, "tools/"):
 		w.Header().Set("Allow", "GET, POST")
 		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "GET /api/v1/tools lists operations; POST /api/v1/tools/{name} runs one")
+	case rest == "review-queue" || strings.HasPrefix(rest, "attempts/"):
+		s.apiReview(w, r, rest)
+	default:
+		writeAPIError(w, http.StatusNotFound, "not_found", "no such API path")
+	}
+}
+
+// apiReview serves the read-only review resources (FR-5.1). Each is a GET
+// shorthand for one tool, run exactly as POST /api/v1/tools/{name} would:
+//
+//	GET /api/v1/review-queue[?limit=N]                   review_queue
+//	GET /api/v1/attempts/{id}                            attempt_review
+//	GET /api/v1/attempts/{id}/diff[?path=GLOB&max_files=N]  workspace_diff, unified
+//	GET /api/v1/attempts/{id}/standing[?ref=R&repo=NAME]    change_standing
+func (s *Server) apiReview(w http.ResponseWriter, r *http.Request, rest string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "review resources are read-only; mutations are tools")
+		return
+	}
+	q := r.URL.Query()
+	args := map[string]json.RawMessage{}
+	set := func(key string, v any) {
+		encoded, _ := json.Marshal(v)
+		args[key] = encoded
+	}
+	setInt := func(key string) bool {
+		raw := q.Get(key)
+		if raw == "" {
+			return true
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", key+" must be a positive integer")
+			return false
+		}
+		set(key, n)
+		return true
+	}
+	setString := func(key string) {
+		if v := q.Get(key); v != "" {
+			set(key, v)
+		}
+	}
+
+	if rest == "review-queue" {
+		if setInt("limit") {
+			s.apiInvoke(w, r, "review_queue", args)
+		}
+		return
+	}
+	id, sub, _ := strings.Cut(strings.TrimPrefix(rest, "attempts/"), "/")
+	if id == "" || strings.Contains(sub, "/") {
+		writeAPIError(w, http.StatusNotFound, "not_found", "no such API path")
+		return
+	}
+	set("attempt", id)
+	switch sub {
+	case "":
+		s.apiInvoke(w, r, "attempt_review", args)
+	case "diff":
+		set("unified", true)
+		setString("path")
+		if setInt("max_files") {
+			s.apiInvoke(w, r, "workspace_diff", args)
+		}
+	case "standing":
+		setString("ref")
+		setString("repo")
+		s.apiInvoke(w, r, "change_standing", args)
 	default:
 		writeAPIError(w, http.StatusNotFound, "not_found", "no such API path")
 	}
@@ -80,6 +153,13 @@ func (s *Server) apiCall(w http.ResponseWriter, r *http.Request, name string) {
 			return
 		}
 	}
+	s.apiInvoke(w, r, name, args)
+}
+
+// apiInvoke runs tool name with args, taking the capability token from a
+// bearer Authorization header and the idempotency key from Idempotency-Key
+// when the arguments do not carry them, and writes the JSON response.
+func (s *Server) apiInvoke(w http.ResponseWriter, r *http.Request, name string, args map[string]json.RawMessage) {
 	if _, has := args["capability_token"]; !has {
 		if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 			token, perr := identity.ParseBearer(bearer)

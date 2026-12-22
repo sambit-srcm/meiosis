@@ -23,7 +23,7 @@ var CapabilityOperations = []string{
 	"capability_delegate", "authority_chain",
 	"git_fetch", "git_push",
 	"evidence_query", "workspace_fork", "workspace_diff", "workspace_oplog", "workspace_undo",
-	"change_standing",
+	"change_standing", "review_queue", "attempt_review",
 }
 
 // IsCapabilityOperation reports whether op is a known operation name.
